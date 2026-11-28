@@ -15,7 +15,7 @@ Esta guía ordena los datos del registro (planilla **MetricasBetaware**) según 
 
 ## 2. Cómo obtener los números
 
-1. En la planilla: **BetAware → Actualizar resumen**. El menú aparece al abrir la planilla, después de pegar la última versión de `apps-script/Code.gs`.
+1. En la planilla, una sola vez: **BetAware → Actualizar el resumen automáticamente**. Desde ahí, el resumen se rehace solo cada 5 minutos cuando llegan filas nuevas. Para verlo al instante: **BetAware → Actualizar resumen**. El menú aparece al abrir la planilla, después de pegar la última versión de `apps-script/Code.gs`; la primera vez, Google pide permisos.
 2. Se generan dos pestañas:
    - **partidas:** una fila por partida, con lo que hizo cada jugador.
    - **indicadores:** los indicadores agrupados por eje de la matriz, con valor, meta y cómo leerlos.

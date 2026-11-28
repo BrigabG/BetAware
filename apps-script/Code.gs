@@ -116,7 +116,29 @@ const COLUMNAS_PARTIDAS = [
 ];
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu("BetAware").addItem("Actualizar resumen", "actualizarResumen").addToUi();
+  SpreadsheetApp.getUi().createMenu("BetAware")
+    .addItem("Actualizar resumen", "actualizarResumen")
+    .addItem("Actualizar el resumen automáticamente", "activarResumenAutomatico")
+    .addToUi();
+}
+
+/** Se ejecuta una vez (desde el menú o el editor): el resumen se rehace solo cada 5 minutos si llegaron filas nuevas. */
+function activarResumenAutomatico() {
+  ScriptApp.getProjectTriggers()
+    .filter((activador) => activador.getHandlerFunction() === "actualizarResumenSiHayNovedades")
+    .forEach((activador) => ScriptApp.deleteTrigger(activador));
+  ScriptApp.newTrigger("actualizarResumenSiHayNovedades").timeBased().everyMinutes(5).create();
+  actualizarResumenSiHayNovedades(true);
+  SpreadsheetApp.getActiveSpreadsheet().toast("El resumen se va a actualizar solo cada 5 minutos.", "BetAware");
+}
+
+function actualizarResumenSiHayNovedades(forzar) {
+  const hoja = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA);
+  if (!hoja) return;
+  const propiedades = PropertiesService.getScriptProperties(), filas = String(hoja.getLastRow());
+  if (forzar !== true && propiedades.getProperty("filasResumidas") === filas) return;
+  actualizarResumen();
+  propiedades.setProperty("filasResumidas", filas);
 }
 
 function actualizarResumen() {
@@ -160,7 +182,7 @@ function resumirPartidas(eventos) {
 function resumirPartida(eventos) {
   const de = (tipo, accion) => eventos.filter((evento) => evento.evento === tipo && (accion === undefined || evento.accion === accion));
   const inicio = de("inicio")[0], cierre = de("cierre")[0], memoria = de("memoria")[0];
-  const decisiones = de("decision"), apuestas = de("apuesta"), partido = de("apuesta", "partido"), ofertas = de("doble_o_nada"), pausas = de("pausa");
+  const decisiones = de("decision"), propias = decisiones.filter((evento) => !evento.detalle.porGrupo), apuestas = de("apuesta"), partido = de("apuesta", "partido"), ofertas = de("doble_o_nada"), pausas = de("pausa");
   let ofertasCasi = 0, aceptadasCasi = 0, ofertasComun = 0, aceptadasComun = 0, perdida = null;
   eventos.forEach((evento) => {
     if (evento.evento === "apuesta" && evento.accion === "partido") perdida = evento.valor < 0 ? evento : null;
@@ -178,7 +200,7 @@ function resumirPartida(eventos) {
     sesion: inicio.sesion, codigo: inicio.codigo, inicio: inicio.fecha, dispositivo: inicio.detalle.dispositivo || "", meta: inicio.accion,
     termino: Boolean(cierre), semanaFinal: Math.max.apply(null, eventos.map((evento) => evento.semana || 0)), minutos: redondear((ultimo.fecha - inicio.fecha) / 60000, 1),
     clases: de("decision", "clases").length, ahorrar: de("decision", "ahorrar").length, apoyo: de("decision", "apoyo").length, apostar: de("decision", "apostar").length,
-    decisiones: decisiones.length, segDecision: mediana(decisiones.map((evento) => evento.segundos)), decisionesRapidas: decisiones.filter((evento) => evento.segundos < SEGUNDOS_RAPIDA).length,
+    decisiones: decisiones.length, decisionesPropias: propias.length, segDecision: mediana(propias.map((evento) => evento.segundos)), decisionesRapidas: propias.filter((evento) => evento.segundos < SEGUNDOS_RAPIDA).length,
     apuestasPartido: partido.length, ganadasPartido: partido.filter((evento) => evento.valor > 0).length, casiGano: partido.filter((evento) => evento.detalle.casiGano).length,
     ofertas: ofertas.length, acepto: de("doble_o_nada", "acepto").length, cerro: de("doble_o_nada", "cerro").length, separo: de("doble_o_nada", "separo").length, vencio: de("doble_o_nada", "vencio").length,
     segAcepto: mediana(de("doble_o_nada", "acepto").map((evento) => evento.segundos)),
@@ -217,7 +239,7 @@ function calcularIndicadores(partidas) {
     ["Usabilidad y flujo (OE 3)", "Partidas terminadas", proporcion(terminadas.length, todas), "80%", "Matriz: completa las 12 semanas. Que lo haga \"sin ayuda\" se registra con la observación."],
     ["Usabilidad y flujo (OE 3)", "Duración de una partida terminada (mediana)", valorONada(mediana(terminadas.map((partida) => partida.minutos)), " min"), "", "Sirve para planificar la sesión del piloto."],
     ["Usabilidad y flujo (OE 3)", "Semana en la que más se abandona", abandonos.length ? "Semana " + moda(abandonos) + " (" + abandonos.length + (abandonos.length === 1 ? " abandono en total)" : " abandonos en total)") : "Sin abandonos", "", "Cruzar con las notas de observación de esa semana: aburrimiento, sobrecarga o un texto que no se entiende."],
-    ["Usabilidad y flujo (OE 3)", "Decisiones en menos de 1 segundo", proporcion(todasLas("decisionesRapidas"), decisiones), "", "Si es alto, el jugador repite sin deliberar: falta variación (matriz, \"Criterios comunes\")."],
+    ["Usabilidad y flujo (OE 3)", "Decisiones en menos de 1 segundo", proporcion(todasLas("decisionesRapidas"), todasLas("decisionesPropias")), "", "Si es alto, el jugador repite sin deliberar: falta variación (matriz, \"Criterios comunes\"). No cuenta las apuestas por \"Me prendo\", que se deciden en el chat."],
     ["Usabilidad y flujo (OE 3)", "Acción más elegida", acciones[0][0] + ": " + proporcion(acciones[0][1], decisiones), "", "Si una acción supera el 60%, revisar el balance: puede que domine a las demás."],
     ["Azar e ilusión de control", "Apuestas al partido por jugador (mediana)", valorONada(mediana(partidas.map((partida) => partida.apuestasPartido))), "", "Conducta dentro del simulador. No mide comprensión: eso lo mide el cuestionario."],
     ["Azar e ilusión de control", "Partidas sin ninguna apuesta", proporcion(partidas.filter((partida) => partida.apuestasTotales === 0).length, todas), "", "Si son muchas, el cierre no muestra a esos jugadores su propia experiencia con el azar."],
@@ -236,7 +258,7 @@ function calcularIndicadores(partidas) {
     ["Reflexión y apoyo", "Pausas cerradas antes de que terminen", proporcion(todasLas("pausasAntes"), todasLas("pausas")), "", "Junto con los segundos: si se cierran en 1 o 2 s, probablemente no se leen."],
     ["Reflexión y apoyo", "Segundos con la pausa abierta (mediana)", valorONada(mediana(partidas.map((partida) => partida.segPausa)), " s"), "", "Las pausas duran 7 o 9 s. Matriz: reducir o reformular si interrumpen el ritmo."],
     ["Reflexión y apoyo", "Partidas en las que se eligió \"Pedir apoyo\"", proporcion(partidas.filter((partida) => partida.apoyo > 0).length, todas), "", "Elegir la acción no equivale a reconocer el recurso de ayuda: eso se pregunta al cierre (matriz, 80%)."],
-    ["Cierre y segunda partida", "Participantes que volvieron a jugar", proporcion(participantes.filter((lista) => lista.some((partida) => partida.rejugo)).length, participantes.length), "", "Como en PeaceMaker, probar otra estrategia puede sumar aprendizaje."],
+    ["Cierre y segunda partida", "Participantes que volvieron a jugar", proporcion(participantes.filter((lista) => lista.length > 1 || lista.some((partida) => partida.rejugo)).length, participantes.length), "", "Como en PeaceMaker, probar otra estrategia puede sumar aprendizaje."],
     ["Cierre y segunda partida", "En la segunda partida apostaron menos al partido", segundas.total ? proporcion(segundas.menos, segundas.total) : "Sin segundas partidas", "", "Compara la 1.ª y la 2.ª partida de cada código."],
     ["Cuestionario (OE 4)", "Mejora en ilusión de control", "Ver cuestionario", "+25% relativo", "No sale del registro: [(postest − pretest) / pretest] × 100 con las respuestas correctas. Cruzar por código."],
   ]);

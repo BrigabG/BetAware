@@ -86,7 +86,7 @@ Cada fila es un evento.
 
 ## Cómo leerlo
 
-El menú **BetAware → Actualizar resumen** de la planilla arma las pestañas **partidas** e **indicadores**. Qué significa cada indicador y en qué sección del TP va: [`interpretacion-metricas.md`](interpretacion-metricas.md).
+El menú **BetAware** de la planilla arma las pestañas **partidas** e **indicadores**: **Actualizar resumen** las rehace al instante y **Actualizar el resumen automáticamente** (una sola vez) las mantiene al día cada 5 minutos. Cada tester tiene que jugar con un código distinto (T01, T02…): las partidas con el mismo código cuentan como un mismo participante. Qué significa cada indicador y en qué sección del TP va: [`interpretacion-metricas.md`](interpretacion-metricas.md).
 
 
 - **Abandono:** una sesión sin `cierre`. La última fila dice en qué semana quedó.
